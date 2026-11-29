@@ -44,11 +44,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1787454835,
-        "narHash": "sha256-hc5sfi3oBSwZBicC2wfSpiqPnAQuHlp/T4dH4SG7UW0=",
+        "lastModified": 1795948781,
+        "narHash": "sha256-/gEfPxCV3fvaHRJLZov/sfKOWGRZ6zyNFFcImimo4iY=",
         "owner": "rkarsnk",
         "repo": "PVE-podman",
-        "rev": "c6018af1c180542bb32614980c0ae08bb9625290",
+        "rev": "6f9aa485e23a11db3d8a3a48b0c38bfb7f223188",
         "type": "github"
       },
       "original": {
