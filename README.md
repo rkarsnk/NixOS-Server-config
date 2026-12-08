@@ -3,7 +3,9 @@
 NixOS + [numtide/blueprint](https://github.com/numtide/blueprint) によるサーバー `nixserv` の構成管理リポジトリ。
 
 [PVE-podman](https://github.com/rkarsnk/PVE-podman) を使い、Podmanコンテナ上でProxmox VE(PVE)を稼働させています。
-このほか、同じくPodmanコンテナとして地デジ録画サーバー(Mirakurun+EPGStation+MariaDB)と交通費精算Webアプリ(commute2invoice)、録画TSのCMカット＋エンコード用作業コンテナ(cmcut)もホスト上で動かしています。
+このほか、同じくPodmanコンテナとして地デジ録画サーバー(Mirakurun+EPGStation+MariaDB)と交通費精算Webアプリ(commute2invoice)、録画TSのCMカット＋エンコード用WebUI(cmcut)もホスト上で動かしています。
+
+cmcutは `http://192.168.24.50:8890/` で録画TSを選んで処理し、完成ファイルをダウンロードする常駐WebUIです(認証なし、LAN内利用前提)。CM検出はComskipが行い、手入力欄は検出結果の確認・修正用です。カットは試行で確定したcut4方式(キーフレームスナップ＋音声のみ再エンコード＋同期検証)を自動化しています。詳細は [cmcut.nix](hosts/nixserv/container/cmcut.nix) の冒頭コメントを参照してください。
 
 ## 構成図
 
@@ -42,14 +44,15 @@ NixOS + [numtide/blueprint](https://github.com/numtide/blueprint) によるサ�
 
 以前はコンテナの接続にmacvlanを使っていたが、macvlan(既定のbridgeモード)は宛先MACアドレスをmacvlan子インターフェース自身のMACとハッシュ照合するだけで転送するため、コンテナ内 `vmbr0` がさらにブリッジする配下のVM/LXCのMAC宛フレームがLANとの間で正しく転送されない問題があった。本物のLinuxブリッジにはこの制約がないため、`br0` 方式に変更した(詳細は [PVE-podman](https://github.com/rkarsnk/PVE-podman) の `doc/SPEC.md` 13節を参照)。
 
-一方、epgstation(Mirakurun+EPGStation+MariaDB)とcommute2invoiceはPVEとは別系統で、`br0` には乗らずPodmanの既定 `bridge` ネットワーク(NAT)に接続している。LANからは `br0` のホストIP(`192.168.24.50`)に対して公開ポート経由でアクセスする、通常のDockerライクな構成。
+一方、epgstation(Mirakurun+EPGStation+MariaDB)とcommute2invoice、cmcutはPVEとは別系統で、`br0` には乗らずPodmanの既定 `bridge` ネットワーク(NAT)に接続している。LANからは `br0` のホストIP(`192.168.24.50`)に対して公開ポート経由でアクセスする、通常のDockerライクな構成。
 
 ```
                 LAN (192.168.24.0/24)
                          │
       br0 (nixserv, 192.168.24.50) ──┬─ :8888,:8889 → epgstation
                                       ├─ :40772,:9229 → mirakurun
-                                      └─ :8080        → commute2invoice
+                                      ├─ :8080        → commute2invoice
+                                      └─ :8890        → cmcut
                                           (Podman既定bridgeネットワーク経由、NAT)
 ```
 
@@ -76,7 +79,11 @@ blueprintの規約により、`hosts/<ホスト名>/configuration.nix` が自動
             ├── epgstation/                # ↑がマウントする設定ファイル本体(書き込み可能な通常パスとして参照)
             │   ├── config/                  # EPGStationの設定(config.yml等)
             │   └── mirakurun-conf/          # Mirakurunの設定(tuners.yml/channels.yml等)
-            ├── cmcut.nix                  # 録画TSのCMカット＋エンコード用作業コンテナ(ffmpeg)の設定
+            ├── cmcut.nix                  # 録画TSのCMカット＋エンコード用WebUIコンテナの設定
+            ├── cmcut/                     # ↑がビルド・マウントするファイル本体
+            │   ├── Dockerfile               # Debianベースの自前イメージ(Comskip+ffmpeg+python3)
+            │   ├── comskip.ini              # Comskip(CM検出)の設定
+            │   └── app/                     # WebUI・cut4パイプライン・検証スクリプト
             └── commute2invoice.nix        # commute2invoice(交通費精算アプリ)のpodmanコンテナ設定
                                            # (ソース本体は /GitHub/commute2invoice に別クローン、.gitignore対象)
 ```

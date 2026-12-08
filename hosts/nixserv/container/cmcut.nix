@@ -1,36 +1,41 @@
-# EPGStationで録画したTSのCMカット＋エンコードを行う専用作業コンテナ(cmcut)をデプロイする。
+# EPGStationで録画したTSのCMカット＋エンコードを行う常駐WebUIコンテナ(cmcut)をデプロイする。
 #
 # EPGStationコンテナ(epgstation.nix)はupstreamの更新に追従してイメージごと入れ替わるため、
 # そちらにCMカット用のツールやスクリプトを足し込むような改変はしない。代わりに独立した
-# 作業用コンテナを用意し、録画ディレクトリ(/srvdata/epgstation/recorded)だけを共有する。
+# コンテナを用意し、録画ディレクトリ(/srvdata/epgstation/recorded)だけを共有する。
 # 録画TSはEPGStationが管理する原本なので、このコンテナからは読み取り専用(:ro)でマウントし、
 # recordedには絶対に書き込まない。作業ファイル・完成品は/srvdata/cmcut(コンテナ内/work)に置き、
-# 完成したMP4は/work/out(ホスト側/srvdata/cmcut/out)に出力する。
+# 完成ファイルは/work/out(ホスト側/srvdata/cmcut/out)に出力する。
 #
-# 処理方針(マスター方式):
-#   - ffmpegでCM区間をカットし、映像はMPEG2のまま再エンコードせずMP4コンテナへ入れる
-#     (これを保存用マスターとする)。
-#   - 別途、Apple 1080p60相当のパラメータでエンコードした視聴用の出力も作る。
-#   - アニメでは音声と映像の同期(リップシンク)の正確さが最優先。カット位置や
-#     タイムスタンプの扱いで音ズレを起こさないことを画質・容量より優先する。
+# 使い方: LAN内のブラウザで http://192.168.24.50:8890/ を開き、
+#   TSを選択 → 「CM区間を検出」 → 保持区間を確認・修正 → 「エンコード実行」 → ダウンロード
+# 認証は入れていない。LAN内利用前提なので、ポート8890をLANの外へ公開しないこと。
 #
-# イメージは公開イメージ jrottenberg/ffmpeg:7.1-alpine (ffmpeg/ffprobe入り) を
-# mirakurunやmariadb-epgと同じくレジストリからpullして使う(ローカルビルドはしない)。
+# 処理方針(2026-12-06の試行で確定した「cut4」方式を固定パイプラインとして自動化したもの。
+# 詳細は cmcut/app/cmcut_pipeline.sh の冒頭コメントを参照):
+#   - CM区間はComskipで自動検出する。WebUIの区間入力欄は検出結果の確認・修正用。
+#   - カット位置はキーフレームにスナップし、映像はMPEG2のまま再エンコードせずに連結する。
+#   - 音声は映像と同一の時刻範囲をPCMで連結し、AAC 192kへ一度だけエンコードする。
+#   - これを保存用マスター(.ts/.mp4)とし、映像と音声の同期・継ぎ目・デコードエラーを
+#     自動検証する。必要ならマスターからApple 1080p60相当の視聴用エンコードも作る。
+#   - アニメでは音声と映像の同期(リップシンク)の正確さが最優先。画質・容量より優先する。
 #
-# 常駐デーモンではなく、ポートも公開しないバッチ用ワーカーなので、イメージ既定の
-# entrypoint(ffmpeg)を/bin/shで上書きし、何もせずsleepで待機させておく。
-# 普段は起動せず(autoStart=false)、必要なときだけ手動で起動して podman exec で使う:
-#   sudo systemctl start podman-cmcut.service
-#   sudo podman exec cmcut ffprobe /recorded/<録画ファイル>.m2ts
-#   sudo podman exec cmcut ffmpeg -i /recorded/<録画ファイル>.m2ts ... /work/out/<出力>.mp4
-#   sudo systemctl stop podman-cmcut.service   # 作業が終わったら停止する
-# (待機中のコンテナ内プロセスはsleepだけなので、起動しっぱなしでも負荷はほぼない)
+# イメージは cmcut/Dockerfile (Debianベース。Comskipのソースビルド + ffmpeg + python3)を
+# epgstationと同じく起動前のsystemd oneshotサービス(cmcut-build-image)でビルドする。
+# ビルドはホスト起動時などサービスの開始時に走り、変更がなければキャッシュが効く。
+# nixos-rebuild switchだけではDockerfileの変更を検知できないため、変更後は手動で再ビルドする
+# (依存関係によりpodman-cmcutも再起動される。実行中のジョブは中断されるので注意):
+#   sudo systemctl restart cmcut-build-image.service
+# Debian・Comskipを最新に更新したい場合は、先にキャッシュなしでビルドしておく:
+#   sudo podman build --pull=always --no-cache -t localhost/cmcut:latest /opt/etc/nixos-config/hosts/nixserv/container/cmcut
+#   sudo systemctl restart podman-cmcut.service
+# WebUI・パイプライン(cmcut/app/)とcomskip.iniはイメージに含めずマウントしているので、
+# 変更の反映は sudo systemctl restart podman-cmcut.service だけでよい。
 #
-# rootful podmanで動かす(epgstationと同じ側)。commute2invoiceは常駐してポートを公開する
-# Webアプリなので専用の非rootユーザー+rootless podmanで隔離しているが、cmcutは
-# デーモンでもなくネットワークにサービスを公開しないため、攻撃面が小さく専用ユーザーを
-# 作るメリットが薄い。また入力のrecordedはepgstationコンテナ(rootful)がroot所有で
-# 書き込むファイルであり、rootfulにしておけば権限やsubuidマッピングを気にせず読める。
+# rootful podmanで動かす(epgstationと同じ側)。入力のrecordedはepgstationコンテナ(rootful)が
+# root所有で書き込むファイルであり、rootfulにしておけば権限やsubuidマッピングを気にせず読める。
+# commute2invoiceのような専用ユーザー+rootlessの隔離はない分、ホスト側で書き込めるのは
+# /srvdata/cmcutだけに絞り、特権やデバイスは渡さない。
 #
 # エンコードは長時間CPUを占有するため、SSHや録画(mirakurun/epgstation)・PVE等の
 # 他サービスを圧迫しないよう低優先度で動かす:
@@ -39,16 +44,36 @@
 # 絶対値の上限(--cpus / --memory)はホストのCPU数・メモリ量を確認してから別途決める
 # (今回は入れていない)。
 
-{ ... }:
+{ config, ... }:
 
+let
+  confDir = "/opt/etc/nixos-config/hosts/nixserv/container/cmcut";
+  imageName = "localhost/cmcut:latest";
+in
 {
   systemd.tmpfiles.rules = [
     "d /srvdata/cmcut 0755 root root -"
     "d /srvdata/cmcut/out 0755 root root -"
+    "d /srvdata/cmcut/jobs 0755 root root -"
   ];
 
-  # oci-containersが生成するpodman-cmcut.serviceを上書きし、低優先度で動かす。
+  systemd.services.cmcut-build-image = {
+    description = "Comskip・ffmpeg入り cmcut podmanイメージをビルドする";
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Delegate = true;
+      ExecStart = "${config.virtualisation.podman.package}/bin/podman build -f ${confDir}/Dockerfile -t ${imageName} ${confDir}";
+    };
+  };
+
+  # oci-containersが生成するpodman-cmcut.serviceより先にローカルイメージを作成する。
+  # あわせてユニットの設定を上書きし、低優先度で動かす。
   systemd.services."podman-cmcut" = {
+    after = [ "cmcut-build-image.service" ];
+    requires = [ "cmcut-build-image.service" ];
     serviceConfig = {
       Nice = 10;
       CPUWeight = 25;
@@ -57,17 +82,21 @@
   };
 
   virtualisation.oci-containers.containers.cmcut = {
-    image = "jrottenberg/ffmpeg:7.1-alpine";
-    # 必要なときだけ `sudo systemctl start podman-cmcut.service` で起動する。
-    autoStart = false;
-    # イメージ既定のentrypoint(ffmpeg)を上書きし、podman exec用に待機させておく。
-    entrypoint = "/bin/sh";
-    cmd = [ "-c" "while :; do sleep 86400; done" ];
+    image = imageName;
+    pull = "never";
+    autoStart = true;
+    cmd = [ "python3" "/app/cmcut_web.py" ];
+    ports = [ "8890:8890" ];
     volumes = [
       # 録画TSの入力(読み取り専用。recordedには絶対に書き込まない)
       "/srvdata/epgstation/recorded:/recorded:ro"
-      # 作業・出力(完成MP4は/work/outに出す)
+      # 作業・出力(完成ファイルは/work/outに出す)
       "/srvdata/cmcut:/work"
+      # WebUIとパイプライン
+      "${confDir}/app:/app:ro"
+      # 読み取り専用の/appの中に重ねるため、マウント先としてapp/comskip.ini(中身は
+      # プレースホルダ)をリポジトリに置いてある。設定の実体はこちら側。
+      "${confDir}/comskip.ini:/app/comskip.ini:ro"
     ];
     environment.TZ = "Asia/Tokyo";
     extraOptions = [ "--cpu-shares=256" ];
