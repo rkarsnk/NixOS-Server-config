@@ -12,6 +12,7 @@
       ./os/storage.nix
       ./container/proxmox.nix
       ./container/epgstation.nix
+      ./container/cmcut.nix
       ./container/commute2invoice.nix
     ];
 }

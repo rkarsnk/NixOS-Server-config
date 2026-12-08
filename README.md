@@ -3,7 +3,7 @@
 NixOS + [numtide/blueprint](https://github.com/numtide/blueprint) によるサーバー `nixserv` の構成管理リポジトリ。
 
 [PVE-podman](https://github.com/rkarsnk/PVE-podman) を使い、Podmanコンテナ上でProxmox VE(PVE)を稼働させています。
-このほか、同じくPodmanコンテナとして地デジ録画サーバー(Mirakurun+EPGStation+MariaDB)と交通費精算Webアプリ(commute2invoice)もホスト上で動かしています。
+このほか、同じくPodmanコンテナとして地デジ録画サーバー(Mirakurun+EPGStation+MariaDB)と交通費精算Webアプリ(commute2invoice)、録画TSのCMカット＋エンコード用作業コンテナ(cmcut)もホスト上で動かしています。
 
 ## 構成図
 
@@ -76,6 +76,7 @@ blueprintの規約により、`hosts/<ホスト名>/configuration.nix` が自動
             ├── epgstation/                # ↑がマウントする設定ファイル本体(書き込み可能な通常パスとして参照)
             │   ├── config/                  # EPGStationの設定(config.yml等)
             │   └── mirakurun-conf/          # Mirakurunの設定(tuners.yml/channels.yml等)
+            ├── cmcut.nix                  # 録画TSのCMカット＋エンコード用作業コンテナ(ffmpeg)の設定
             └── commute2invoice.nix        # commute2invoice(交通費精算アプリ)のpodmanコンテナ設定
                                            # (ソース本体は /GitHub/commute2invoice に別クローン、.gitignore対象)
 ```
