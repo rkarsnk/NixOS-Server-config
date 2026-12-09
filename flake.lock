@@ -21,6 +21,26 @@
         "type": "github"
       }
     },
+    "cmcut_app": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796815013,
+        "narHash": "sha256-ZI+c3M2T0kh251f5xX9yoFKwuW1gw5li4rfkUxW0Ibc=",
+        "owner": "rkarsnk",
+        "repo": "cmcut_app",
+        "rev": "3ef391f3de95917bd7c5e85aa61b8d1f60460c6b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rkarsnk",
+        "repo": "cmcut_app",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795745122,
@@ -61,6 +81,7 @@
     "root": {
       "inputs": {
         "blueprint": "blueprint",
+        "cmcut_app": "cmcut_app",
         "nixpkgs": "nixpkgs",
         "pve-podman": "pve-podman"
       }
