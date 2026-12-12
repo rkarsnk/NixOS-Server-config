@@ -79,8 +79,8 @@ blueprintの規約により、`hosts/<ホスト名>/configuration.nix` が自動
             ├── epgstation/                # ↑がマウントする設定ファイル本体(書き込み可能な通常パスとして参照)
             │   ├── config/                  # EPGStationの設定(config.yml等)
             │   └── mirakurun-conf/          # Mirakurunの設定(tuners.yml/channels.yml等)
-            └── commute2invoice.nix        # commute2invoice(交通費精算アプリ)のpodmanコンテナ設定
-                                           # (ソース本体は /GitHub/commute2invoice に別クローン、.gitignore対象)
+            └── commute2invoice.nix        # commute2invoice(交通費精算アプリ)。本体とNixOSモジュールは
+                                           # flake input commute2invoice が提供し、ここではimportのみ
 ```
 
 ## flake inputs
@@ -90,6 +90,7 @@ blueprintの規約により、`hosts/<ホスト名>/configuration.nix` が自動
 | `nixpkgs` | `nixos-26.05` チャンネル |
 | `blueprint` | ディレクトリ構成から flake outputs を自動生成 |
 | `pve-podman` | Podman上でProxmox VEを動かすNixOSモジュール |
+| `commute2invoice` | 交通費精算Webアプリ(commute2invoice)のpodmanコンテナのNixOSモジュール(`nixosModules.commute2invoice`) |
 | `cmcut_app` | 録画TSのCMカット＋エンコード用WebUIコンテナ(cmcut)のNixOSモジュール(`nixosModules.cmcut`) |
 
 ## 使い方
