@@ -13,6 +13,8 @@
 
     commute2invoice.url = "github:rkarsnk/commute2invoice";
     commute2invoice.inputs.nixpkgs.follows = "nixpkgs";
+    cmcut_app.url = "github:rkarsnk/cmcut_app";
+    cmcut_app.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = inputs: inputs.blueprint { inherit inputs; };
