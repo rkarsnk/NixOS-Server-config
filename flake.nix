@@ -9,6 +9,10 @@
 
     pve-podman.url = "github:rkarsnk/PVE-podman/main";
     pve-podman.inputs.nixpkgs.follows = "nixpkgs";
+
+
+    commute2invoice.url = "github:rkarsnk/commute2invoice";
+    commute2invoice.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = inputs: inputs.blueprint { inherit inputs; };
